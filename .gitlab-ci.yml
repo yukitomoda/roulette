@@ -1,0 +1,13 @@
+# GitLab Pages deployment for a pure static site (no build step)
+# Deployed URL: https://<namespace>.gitlab.io/<project-name>/
+
+pages:
+  stage: deploy
+  script:
+    - mkdir public
+    - cp index.html style.css app.js public/
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
