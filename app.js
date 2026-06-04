@@ -432,8 +432,7 @@ function refreshUI() {
     btn.disabled = true;
   }
 
-  document.getElementById('btnSkill').classList.toggle('active', appState.mode === 'skill');
-  document.getElementById('btnRandom').classList.toggle('active', appState.mode === 'random');
+  document.getElementById('modeSelect').value = appState.mode;
 }
 
 // ── Options editor ────────────────────────────────────────────
@@ -530,15 +529,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     else if (anim.phase === 'spinning') startStop();
   });
 
-  document.getElementById('btnSkill').addEventListener('click', () => {
-    if (appState.mode === 'skill') return;
-    appState.mode = 'skill';
-    saveState(); syncURL(); refreshUI();
-  });
-
-  document.getElementById('btnRandom').addEventListener('click', () => {
-    if (appState.mode === 'random') return;
-    appState.mode = 'random';
+  document.getElementById('modeSelect').addEventListener('change', e => {
+    appState.mode = e.target.value;
     saveState(); syncURL(); refreshUI();
   });
 

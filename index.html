@@ -10,11 +10,6 @@
   <div class="container">
     <h1>ルーレット</h1>
 
-    <div class="mode-toggle">
-      <button id="btnSkill" class="mode-btn active">スキルモード</button>
-      <button id="btnRandom" class="mode-btn">ランダムモード</button>
-    </div>
-
     <div class="wheel-wrapper">
       <canvas id="wheel"></canvas>
     </div>
@@ -27,6 +22,13 @@
 
     <details class="options-panel">
       <summary>オプション設定</summary>
+      <div class="option-row mode-row">
+        <label for="modeSelect">モード</label>
+        <select id="modeSelect">
+          <option value="skill">リアルモード</option>
+          <option value="random">ランダムモード</option>
+        </select>
+      </div>
       <div id="optionsList" class="options-list"></div>
       <button id="addItemBtn" class="add-btn">+ アイテム追加</button>
     </details>
