@@ -187,11 +187,9 @@ function drawWheel(angle) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Label — flip is fixed per segment index, not per current rotation angle,
-    // so text orientation never jumps suddenly mid-spin.
-    const canonicalMA = i * segAngle + segAngle / 2;
-    const flip = Math.cos(canonicalMA) < 0 ? Math.PI : 0;
-
+    // Label — rotate by ma only (no flip).
+    // Text reads outward in the wheel's circumferential direction: correct on
+    // the right side, upside-down on the left, with no sudden jump anywhere.
     const lr = radius * 0.63;
     const lx = cx + Math.cos(ma) * lr;
     const ly = cy + Math.sin(ma) * lr;
@@ -202,7 +200,7 @@ function drawWheel(angle) {
 
     ctx.save();
     ctx.translate(lx, ly);
-    ctx.rotate(ma + flip);
+    ctx.rotate(ma);
     ctx.font = `bold ${rawSize}px sans-serif`;
     ctx.fillStyle = contrastColor(it.color);
     ctx.textAlign = 'center';
