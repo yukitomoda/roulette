@@ -1,0 +1,273 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans JP', sans-serif;
+  background: #0f0f1a;
+  color: #e0e0f0;
+  min-height: 100vh;
+  padding: 24px 16px 40px;
+}
+
+.container {
+  max-width: 580px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+
+h1 {
+  font-size: 2rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #fff;
+}
+
+/* Mode toggle */
+.mode-toggle {
+  display: flex;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 4px;
+}
+
+.mode-btn {
+  padding: 7px 20px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.5);
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: background 0.2s, color 0.2s;
+  white-space: nowrap;
+}
+
+.mode-btn.active {
+  background: #4a7cf7;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(74, 124, 247, 0.4);
+}
+
+.mode-btn:hover:not(.active) {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Wheel */
+.wheel-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.pointer {
+  font-size: 26px;
+  color: #fff;
+  line-height: 1;
+  margin-bottom: -8px;
+  z-index: 1;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
+}
+
+#wheel {
+  display: block;
+  width: min(500px, calc(100vw - 40px));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6), 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+/* Spin button */
+.controls {
+  display: flex;
+  justify-content: center;
+}
+
+.spin-btn {
+  padding: 14px 72px;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, background 0.2s, opacity 0.2s;
+  box-shadow: 0 4px 20px rgba(231, 76, 60, 0.45);
+}
+
+.spin-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 28px rgba(231, 76, 60, 0.6);
+}
+
+.spin-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.spin-btn:disabled {
+  background: linear-gradient(135deg, #555 0%, #444 100%);
+  box-shadow: none;
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+/* Result */
+.result {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #f1c40f;
+  text-align: center;
+  padding: 12px 32px;
+  border: 2px solid rgba(241, 196, 15, 0.5);
+  border-radius: 12px;
+  background: rgba(241, 196, 15, 0.08);
+  animation: pop-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}
+
+.result.hidden {
+  display: none;
+}
+
+@keyframes pop-in {
+  from { transform: scale(0.6); opacity: 0; }
+  to   { transform: scale(1);   opacity: 1; }
+}
+
+/* Options panel */
+.options-panel {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 14px 16px 16px;
+}
+
+.options-panel summary {
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 700;
+  user-select: none;
+  padding: 2px 0 6px;
+  color: rgba(255, 255, 255, 0.8);
+  list-style: none;
+}
+
+.options-panel summary::before {
+  content: '▶ ';
+  font-size: 0.75em;
+  color: rgba(255, 255, 255, 0.4);
+  transition: transform 0.2s;
+  display: inline-block;
+}
+
+.options-panel[open] summary::before {
+  transform: rotate(90deg);
+}
+
+.options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.option-row input[type="text"] {
+  flex: 1;
+  padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 0.92rem;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.option-row input[type="text"]:focus {
+  border-color: rgba(74, 124, 247, 0.7);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.option-row input[type="color"] {
+  width: 36px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 2px;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.remove-btn {
+  padding: 5px 11px;
+  background: rgba(231, 76, 60, 0.15);
+  border: 1px solid rgba(231, 76, 60, 0.3);
+  color: #e74c3c;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  transition: background 0.2s;
+  flex-shrink: 0;
+}
+
+.remove-btn:hover:not(:disabled) {
+  background: rgba(231, 76, 60, 0.35);
+}
+
+.remove-btn:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+
+.add-btn {
+  margin-top: 10px;
+  padding: 8px 18px;
+  background: rgba(46, 204, 113, 0.12);
+  border: 1px solid rgba(46, 204, 113, 0.35);
+  color: #2ecc71;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  transition: background 0.2s;
+}
+
+.add-btn:hover {
+  background: rgba(46, 204, 113, 0.25);
+}
+
+/* Share */
+.share-btn {
+  padding: 10px 28px;
+  background: rgba(52, 152, 219, 0.12);
+  border: 1px solid rgba(52, 152, 219, 0.35);
+  color: #5dade2;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 600;
+  transition: background 0.2s;
+}
+
+.share-btn:hover {
+  background: rgba(52, 152, 219, 0.25);
+}

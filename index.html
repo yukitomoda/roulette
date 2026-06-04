@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ルーレット</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>ルーレット</h1>
+
+    <div class="mode-toggle">
+      <button id="btnSkill" class="mode-btn active">スキルモード</button>
+      <button id="btnRandom" class="mode-btn">ランダムモード</button>
+    </div>
+
+    <div class="wheel-wrapper">
+      <div class="pointer">▼</div>
+      <canvas id="wheel"></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="spinBtn" class="spin-btn">SPIN</button>
+    </div>
+
+    <div id="result" class="result hidden"></div>
+
+    <details class="options-panel">
+      <summary>オプション設定</summary>
+      <div id="optionsList" class="options-list"></div>
+      <button id="addItemBtn" class="add-btn">+ アイテム追加</button>
+    </details>
+
+    <button id="shareBtn" class="share-btn">URLをコピー</button>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
