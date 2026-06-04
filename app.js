@@ -81,63 +81,126 @@ function loadState() {
   } catch (_) { return null; }
 }
 
-// ── URL hash serialization ───────────────────────────────────
-// v2: base64-encoded compact JSON — much shorter for CJK labels
-// v1: legacy percent-encoded format (read-only, writes always use v2)
+// ── Compression helpers (CompressionStream / DecompressionStream) ────────────
+// v3: deflate-raw compressed then URL-safe base64 (writes)
+// v2: plain base64 compact JSON (read-only legacy)
+// v1: percent-encoded format   (read-only legacy)
 
-function stateToHash(state) {
-  const data = {
+async function deflateB64(str) {
+  const encoded = new TextEncoder().encode(str);
+  const cs = new CompressionStream('deflate-raw');
+  const writer = cs.writable.getWriter();
+  writer.write(encoded);
+  writer.close();
+  const chunks = [];
+  const reader = cs.readable.getReader();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+  }
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const buf = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { buf.set(c, off); off += c.length; }
+  let bin = '';
+  for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+  // URL-safe base64 (no padding)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+async function inflateB64(b64) {
+  const std = b64.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = std.length % 4 ? std + '='.repeat(4 - std.length % 4) : std;
+  const bin = atob(pad);
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  const ds = new DecompressionStream('deflate-raw');
+  const writer = ds.writable.getWriter();
+  writer.write(buf);
+  writer.close();
+  const chunks = [];
+  const reader = ds.readable.getReader();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+  }
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.length; }
+  return new TextDecoder().decode(out);
+}
+
+// ── URL hash serialization ────────────────────────────────────
+function compactJSON(state) {
+  return JSON.stringify({
     m: state.mode === 'random' ? 1 : 0,
     i: state.items.map(it => [it.label, it.color]),
-  };
-  // btoa requires a binary string; use the UTF-8 trick
-  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
-  return '#v2;' + b64;
-}
-
-function parseV2(hash) {
-  if (!hash.startsWith('#v2;')) return null;
-  try {
-    const obj = JSON.parse(decodeURIComponent(escape(atob(hash.slice(4)))));
-    if (!Array.isArray(obj.i) || obj.i.length < MIN_ITEMS) return null;
-    const items = obj.i.map(([label, color]) => {
-      return /^#[0-9a-fA-F]{6}$/.test(color) && label != null
-        ? { label: String(label), color, weight: 1 } : null;
-    }).filter(Boolean);
-    if (items.length < MIN_ITEMS) return null;
-    return { mode: obj.m === 1 ? 'random' : 'skill', items };
-  } catch (_) { return null; }
-}
-
-function parseV1(hash) {
-  if (!hash.startsWith('#v1;')) return null;
-  const kvs = {};
-  hash.slice(1).split(';').forEach(seg => {
-    const eq = seg.indexOf('=');
-    if (eq !== -1) kvs[seg.slice(0, eq)] = seg.slice(eq + 1);
   });
-  const items = (kvs.items || '').split(',').map(pair => {
-    const ci = pair.indexOf(':');
-    if (ci === -1) return null;
-    const label = decodeURIComponent(pair.slice(0, ci));
-    const color = decodeURIComponent(pair.slice(ci + 1));
-    return /^#[0-9a-fA-F]{6}$/.test(color) && label ? { label, color, weight: 1 } : null;
-  }).filter(Boolean);
+}
+
+function parseCompactObj(obj) {
+  if (!Array.isArray(obj.i) || obj.i.length < MIN_ITEMS) return null;
+  const items = obj.i.map(([label, color]) =>
+    /^#[0-9a-fA-F]{6}$/.test(color) && label != null
+      ? { label: String(label), color, weight: 1 } : null
+  ).filter(Boolean);
   if (items.length < MIN_ITEMS) return null;
-  return { mode: kvs.mode === 'random' ? 'random' : 'skill', items };
+  return { mode: obj.m === 1 ? 'random' : 'skill', items };
 }
 
-function hashToState(hash) {
-  return parseV2(hash) || parseV1(hash);
+async function stateToHash(state) {
+  const json = compactJSON(state);
+  try {
+    const b64 = await deflateB64(json);
+    return '#v3;' + b64;
+  } catch (_) {
+    // Fallback for browsers without CompressionStream (rare, post-2023)
+    return '#v2;' + btoa(unescape(encodeURIComponent(json)));
+  }
 }
 
-function syncURL() {
-  history.replaceState(null, '', stateToHash(appState));
+async function hashToState(hash) {
+  if (!hash) return null;
+  if (hash.startsWith('#v3;')) {
+    try {
+      return parseCompactObj(JSON.parse(await inflateB64(hash.slice(4))));
+    } catch (_) {}
+  }
+  if (hash.startsWith('#v2;')) {
+    try {
+      return parseCompactObj(JSON.parse(decodeURIComponent(escape(atob(hash.slice(4))))));
+    } catch (_) {}
+  }
+  if (hash.startsWith('#v1;')) {
+    const kvs = {};
+    hash.slice(1).split(';').forEach(seg => {
+      const eq = seg.indexOf('=');
+      if (eq !== -1) kvs[seg.slice(0, eq)] = seg.slice(eq + 1);
+    });
+    const items = (kvs.items || '').split(',').map(pair => {
+      const ci = pair.indexOf(':');
+      if (ci === -1) return null;
+      const label = decodeURIComponent(pair.slice(0, ci));
+      const color = decodeURIComponent(pair.slice(ci + 1));
+      return /^#[0-9a-fA-F]{6}$/.test(color) && label ? { label, color, weight: 1 } : null;
+    }).filter(Boolean);
+    if (items.length >= MIN_ITEMS) {
+      return { mode: kvs.mode === 'random' ? 'random' : 'skill', items };
+    }
+  }
+  return null;
+}
+
+async function syncURL() {
+  history.replaceState(null, '', await stateToHash(appState));
 }
 
 // ── Initialization ───────────────────────────────────────────
-function initAppState() {
-  const fromHash = hashToState(window.location.hash);
+async function initAppState() {
+  const fromHash = await hashToState(window.location.hash);
   if (fromHash) { appState = fromHash; return; }
   const fromStorage = loadState();
   if (fromStorage) { appState = fromStorage; }
@@ -454,10 +517,10 @@ function copyURL() {
 }
 
 // ── Bootstrap ────────────────────────────────────────────────
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   initCanvas();
-  initAppState();
-  syncURL();
+  await initAppState();
+  syncURL(); // fire-and-forget; URL updates asynchronously
   drawWheel(anim.angle);
   refreshUI();
   renderOptions();
@@ -482,8 +545,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('addItemBtn').addEventListener('click', addItem);
   document.getElementById('shareBtn').addEventListener('click', copyURL);
 
-  window.addEventListener('hashchange', () => {
-    const fromHash = hashToState(window.location.hash);
+  window.addEventListener('hashchange', async () => {
+    const fromHash = await hashToState(window.location.hash);
     if (!fromHash) return;
     appState = fromHash;
     refreshUI();
