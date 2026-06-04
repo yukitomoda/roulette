@@ -65,18 +65,8 @@ h1 {
 /* Wheel */
 .wheel-wrapper {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0;
-}
-
-.pointer {
-  font-size: 26px;
-  color: #fff;
-  line-height: 1;
-  margin-bottom: -8px;
-  z-index: 1;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
+  justify-content: center;
 }
 
 #wheel {

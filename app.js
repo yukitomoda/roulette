@@ -2,11 +2,9 @@
 
 // ── Constants ────────────────────────────────────────────────
 const STORAGE_KEY = 'roulette_config';
-const INITIAL_OMEGA = 0.19;        // rad/frame at ~60fps
-const FRICTION = 0.976;             // per-frame deceleration for skill mode
-const STOP_FRAMES = 180;            // random mode deceleration duration (frames)
-const EXTRA_ROTATIONS = 4;          // random mode: minimum full rotations after stop press
-const OMEGA_EPSILON = 0.0004;       // skill mode: stop when omega falls below this
+const INITIAL_OMEGA = 0.19;     // rad/frame at ~60fps
+const FRICTION = 0.976;          // per-frame deceleration for skill mode
+const OMEGA_EPSILON = 0.0004;    // skill mode: stop when omega falls below this
 const MIN_ITEMS = 2;
 const TAU = Math.PI * 2;
 
@@ -52,6 +50,7 @@ let anim = {
   startAngle: 0,
   totalDelta: 0,
   stopFrame: 0,
+  stopFrames: 120,  // computed dynamically per-stop in random mode
   winnerIndex: -1,
   rafId: null,
 };
@@ -83,15 +82,35 @@ function loadState() {
 }
 
 // ── URL hash serialization ───────────────────────────────────
+// v2: base64-encoded compact JSON — much shorter for CJK labels
+// v1: legacy percent-encoded format (read-only, writes always use v2)
+
 function stateToHash(state) {
-  const items = state.items
-    .map(it => `${encodeURIComponent(it.label)}:${encodeURIComponent(it.color)}`)
-    .join(',');
-  return `#v1;mode=${state.mode};items=${items}`;
+  const data = {
+    m: state.mode === 'random' ? 1 : 0,
+    i: state.items.map(it => [it.label, it.color]),
+  };
+  // btoa requires a binary string; use the UTF-8 trick
+  const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  return '#v2;' + b64;
 }
 
-function hashToState(hash) {
-  if (!hash || !hash.startsWith('#v1;')) return null;
+function parseV2(hash) {
+  if (!hash.startsWith('#v2;')) return null;
+  try {
+    const obj = JSON.parse(decodeURIComponent(escape(atob(hash.slice(4)))));
+    if (!Array.isArray(obj.i) || obj.i.length < MIN_ITEMS) return null;
+    const items = obj.i.map(([label, color]) => {
+      return /^#[0-9a-fA-F]{6}$/.test(color) && label != null
+        ? { label: String(label), color, weight: 1 } : null;
+    }).filter(Boolean);
+    if (items.length < MIN_ITEMS) return null;
+    return { mode: obj.m === 1 ? 'random' : 'skill', items };
+  } catch (_) { return null; }
+}
+
+function parseV1(hash) {
+  if (!hash.startsWith('#v1;')) return null;
   const kvs = {};
   hash.slice(1).split(';').forEach(seg => {
     const eq = seg.indexOf('=');
@@ -106,6 +125,10 @@ function hashToState(hash) {
   }).filter(Boolean);
   if (items.length < MIN_ITEMS) return null;
   return { mode: kvs.mode === 'random' ? 'random' : 'skill', items };
+}
+
+function hashToState(hash) {
+  return parseV2(hash) || parseV1(hash);
 }
 
 function syncURL() {
@@ -137,7 +160,8 @@ function initCanvas() {
 function drawWheel(angle) {
   const cx = DRAW_SIZE / 2;
   const cy = DRAW_SIZE / 2;
-  const radius = DRAW_SIZE / 2 - 5;
+  // Leave ~22px on the right for the pointer triangle
+  const radius = DRAW_SIZE / 2 - 22;
   const items = appState.items;
   const n = items.length;
   const segAngle = TAU / n;
@@ -163,16 +187,22 @@ function drawWheel(angle) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Label
+    // Label — flip is fixed per segment index, not per current rotation angle,
+    // so text orientation never jumps suddenly mid-spin.
+    const canonicalMA = i * segAngle + segAngle / 2;
+    const flip = Math.cos(canonicalMA) < 0 ? Math.PI : 0;
+
     const lr = radius * 0.63;
     const lx = cx + Math.cos(ma) * lr;
     const ly = cy + Math.sin(ma) * lr;
-    const maxLabelW = 2 * lr * Math.sin(segAngle / 2) * 0.75;
+
+    // Available radial space: from lr to rim, minus small margin
+    const maxLabelW = (radius - lr) * 2 - 8;
     const rawSize = Math.max(9, Math.min(15, 15 - Math.max(0, it.label.length - 5) * 0.85));
 
     ctx.save();
     ctx.translate(lx, ly);
-    ctx.rotate(ma + (Math.cos(ma) < -0.01 ? Math.PI : 0));
+    ctx.rotate(ma + flip);
     ctx.font = `bold ${rawSize}px sans-serif`;
     ctx.fillStyle = contrastColor(it.color);
     ctx.textAlign = 'center';
@@ -202,14 +232,30 @@ function drawWheel(angle) {
   ctx.strokeStyle = 'rgba(255,255,255,0.45)';
   ctx.lineWidth = 2;
   ctx.stroke();
+
+  // Fixed pointer triangle at the right rim (◀)
+  const px = cx + radius + 3;
+  const py = cy;
+  const ps = 11;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.7)';
+  ctx.shadowBlur = 4;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(px, py);                        // tip pointing left toward wheel
+  ctx.lineTo(px + ps * 1.3, py - ps * 0.72);
+  ctx.lineTo(px + ps * 1.3, py + ps * 0.72);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
 }
 
 // ── Geometry ─────────────────────────────────────────────────
-// Returns the index of the segment currently at the top (pointer position = -π/2)
+// Pointer is at the right side (canvas angle = 0)
 function winnerAt(angle) {
   const n = appState.items.length;
   const segAngle = TAU / n;
-  const rel = ((-Math.PI / 2 - angle) % TAU + TAU) % TAU;
+  const rel = ((-angle) % TAU + TAU) % TAU;
   return Math.floor(rel / segAngle) % n;
 }
 
@@ -237,7 +283,7 @@ function tick() {
       }
     } else {
       anim.stopFrame++;
-      const t = Math.min(anim.stopFrame / STOP_FRAMES, 1);
+      const t = Math.min(anim.stopFrame / anim.stopFrames, 1);
       anim.angle = anim.startAngle + anim.totalDelta * easeOutCubic(t);
       drawWheel(anim.angle);
       if (t >= 1) {
@@ -268,13 +314,23 @@ function startStop() {
     const n = appState.items.length;
     const segAngle = TAU / n;
     const wi = Math.floor(Math.random() * n);
-    // Target: segment wi centered at the pointer (top = -π/2)
-    const target = -Math.PI / 2 - wi * segAngle - segAngle / 2;
+
+    // Pointer is at right (angle = 0); center target segment there
+    const target = -(wi * segAngle + segAngle / 2);
     let delta = ((target - anim.angle) % TAU + TAU) % TAU;
-    if (delta < 0.05) delta += TAU;
+    if (delta < 0.1) delta += TAU;
+
+    // Add 1 full rotation so the deceleration arc looks natural
+    const totalDelta = delta + TAU;
+
+    // Compute stopping duration so easeOutCubic starts at exactly the current
+    // angular velocity: f'(0)=3, so stopFrames = 3*totalDelta / omega
+    const stopFrames = Math.round(3 * totalDelta / anim.omega);
+
     anim.winnerIndex = wi;
     anim.startAngle = anim.angle;
-    anim.totalDelta = delta + EXTRA_ROTATIONS * TAU;
+    anim.totalDelta = totalDelta;
+    anim.stopFrames = stopFrames;
     anim.stopFrame = 0;
   }
 
@@ -296,7 +352,6 @@ function showResult(label) {
   const el = document.getElementById('result');
   el.textContent = `結果: ${label}`;
   el.classList.remove('hidden');
-  // Re-trigger CSS animation
   el.style.animation = 'none';
   el.offsetHeight; // force reflow
   el.style.animation = '';
@@ -305,7 +360,6 @@ function showResult(label) {
 function refreshUI() {
   const btn = document.getElementById('spinBtn');
   const { phase } = anim;
-  btn.classList.remove('stopping');
   if (phase === 'idle' || phase === 'stopped') {
     btn.textContent = 'SPIN';
     btn.disabled = false;
